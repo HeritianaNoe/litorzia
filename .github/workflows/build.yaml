@@ -38,7 +38,7 @@ jobs:
         run: |
           echo "storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" > android/key.properties
           echo "keyPassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> android/key.properties
-          echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}" >> android/key.properties
+          echo "keyAlias=${{ secrets.ANDROID_KEYSTORE_ALIAS }}" >> android/key.properties
           echo "storeFile=upload-keystore.jks" >> android/key.properties
 
       # 3. Maka ireo packages/dependencies ilaina
@@ -52,11 +52,11 @@ jobs:
             --android-skip-build-dependency-validation \
             --dart-define=KEYSTORE_FILE=upload-keystore.jks \
             --dart-define=KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }} \
-            --dart-define=KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }} \
+            --dart-define=KEY_ALIAS=${{ secrets.ANDROID_KEYSTORE_ALIAS }} \
             --dart-define=KEY_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
       # 5. Ampidirina ao amin'ny GitHub Artifacts ny APK rehefa vita ny build
@@ -136,8 +136,8 @@ jobs:
           name: Alimanaka-linux-x64-release
           path: Alimanaka-linux-x64-release.tar.gz
 
-  build-macos:
-    runs-on: macos-latest
+  build-macos-arm64:
+    runs-on: macos-14
 
     steps:
       - name: Checkout repository
@@ -155,10 +155,10 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build macOS Release
+      - name: Build macOS Release (arm64)
         run: flutter build macos --release
 
-      - name: Package macOS ZIP
+      - name: Package macOS arm64 ZIP
         run: |
           APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" -print -quit)
           if [ -z "$APP_PATH" ]; then
@@ -167,10 +167,108 @@ jobs:
             exit 1
           fi
           echo "Packaging: $APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "build/macos/Alimanaka-macos-release.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "build/macos/Alimanaka-macos-arm64.zip"
 
-      - name: Upload macOS Artifact
+      - name: Upload macOS arm64 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alimanaka-macos-arm64
+          path: build/macos/Alimanaka-macos-arm64.zip
+          retention-days: 1
+
+  build-macos-x64:
+    runs-on: macos-13
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Enable macOS desktop
+        run: flutter config --enable-macos-desktop
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build macOS Release (x64)
+        run: flutter build macos --release
+
+      - name: Package macOS x64 ZIP
+        run: |
+          APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" -print -quit)
+          if [ -z "$APP_PATH" ]; then
+            echo "Tsy nahitana rakitra .app tao amin'ny build/macos/Build/Products/Release"
+            ls -la build/macos/Build/Products/Release || true
+            exit 1
+          fi
+          echo "Packaging: $APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "build/macos/Alimanaka-macos-x64.zip"
+
+      - name: Upload macOS x64 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Alimanaka-macos-x64
+          path: build/macos/Alimanaka-macos-x64.zip
+          retention-days: 1
+
+  build-macos-universal:
+    needs: [build-macos-arm64, build-macos-x64]
+    runs-on: macos-14
+
+    steps:
+      - name: Download arm64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Alimanaka-macos-arm64
+          path: artifacts/arm64
+
+      - name: Download x64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Alimanaka-macos-x64
+          path: artifacts/x64
+
+      - name: Create Universal macOS .app
+        run: |
+          mkdir -p work/arm64 work/x64 universal
+          ditto -x -k artifacts/arm64/Alimanaka-macos-arm64.zip work/arm64
+          ditto -x -k artifacts/x64/Alimanaka-macos-x64.zip work/x64
+
+          APP_ARM=$(find work/arm64 -maxdepth 1 -name "*.app" -print -quit)
+          APP_X64=$(find work/x64 -maxdepth 1 -name "*.app" -print -quit)
+          if [ -z "$APP_ARM" ] || [ -z "$APP_X64" ]; then
+            echo "Tsy hita ny .app tao amin'ny artifacts"
+            exit 1
+          fi
+
+          APP_NAME=$(basename "$APP_ARM")
+          APP_UNI="universal/$APP_NAME"
+          cp -R "$APP_ARM" "$APP_UNI"
+
+          while IFS= read -r -d '' bin; do
+            if file "$bin" | grep -q "Mach-O"; then
+              rel="${bin#$APP_ARM/}"
+              x64_bin="$APP_X64/$rel"
+              if [ -f "$x64_bin" ] && file "$x64_bin" | grep -q "Mach-O"; then
+                lipo -create "$bin" "$x64_bin" -output "$APP_UNI/$rel"
+              fi
+            fi
+          done < <(find "$APP_ARM" -type f -print0)
+
+          EXEC_NAME="${APP_NAME%.app}"
+          echo "Checking architectures:"
+          lipo -info "$APP_UNI/Contents/MacOS/$EXEC_NAME"
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP_UNI" "Alimanaka-macos-universal.zip"
+
+      - name: Upload Universal macOS Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Alimanaka-macos-release
-          path: build/macos/Alimanaka-macos-release.zip
+          path: Alimanaka-macos-universal.zip
+          if-no-files-found: error
