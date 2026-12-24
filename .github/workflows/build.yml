@@ -37,7 +37,7 @@ jobs:
       - name: Create key.properties
         run: |
           echo "storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" > android/key.properties
-          echo "keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}" >> android/key.properties
+          echo "keyPassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> android/key.properties
           echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}" >> android/key.properties
           echo "storeFile=upload-keystore.jks" >> android/key.properties
 
@@ -53,17 +53,17 @@ jobs:
             --dart-define=KEYSTORE_FILE=upload-keystore.jks \
             --dart-define=KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }} \
             --dart-define=KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }} \
-            --dart-define=KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}
+            --dart-define=KEY_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
       # 5. Ampidirina ao amin'ny GitHub Artifacts ny APK rehefa vita ny build
       - name: Upload Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: android-production-signed-apk
+          name: Alimanaka-android-production-signed-apk
           path: build/app/outputs/flutter-apk/app-release.apk
 
   build-windows:
@@ -91,13 +91,13 @@ jobs:
       - name: Package Windows ZIP
         shell: pwsh
         run: |
-          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "windows-x64-release.zip" -Force
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "Alimanaka-windows-x64-release.zip" -Force
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-x64-release
-          path: windows-x64-release.zip
+          name: Alimanaka-windows-x64-release
+          path: Alimanaka-windows-x64-release.zip
 
   build-linux:
     runs-on: ubuntu-latest
@@ -128,13 +128,13 @@ jobs:
 
       - name: Package Linux tar.gz
         run: |
-          tar -czvf linux-x64-release.tar.gz -C build/linux/x64/release/bundle .
+          tar -czvf Alimanaka-linux-x64-release.tar.gz -C build/linux/x64/release/bundle .
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: linux-x64-release
-          path: linux-x64-release.tar.gz
+          name: Alimanaka-linux-x64-release
+          path: Alimanaka-linux-x64-release.tar.gz
 
   build-macos:
     runs-on: macos-latest
@@ -167,10 +167,10 @@ jobs:
             exit 1
           fi
           echo "Packaging: $APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "build/macos/macos-release.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "build/macos/Alimanaka-macos-release.zip"
 
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: macos-release
-          path: build/macos/macos-release.zip
+          name: Alimanaka-macos-release
+          path: build/macos/Alimanaka-macos-release.zip
